@@ -445,7 +445,7 @@ try:
 
         st.subheader("Monthly Contractor Spend")
 
-        monthly_chart = px.line(
+        monthly_chart = px.bar(
             monthly_df,
             x="month",
             y="spend",
