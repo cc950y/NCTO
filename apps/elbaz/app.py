@@ -5,7 +5,19 @@ from databricks.sdk import WorkspaceClient
 import pandas as pd
 import plotly.express as px
 
-DATA_TABLE = "databricks_demo.cc950y.techdev_vendor_spend"
+DATA_TABLE = "databricks_demo.cc950y.techdev_elbaz"
+ELIGIBLE_CASH_GROUPS = (
+    "Fixed Bid Cash",
+    "T&M Cash",
+    "Other Contractor Cash",
+)
+VENDOR_SEARCH_COLUMNS = (
+    "Vndr_Name",
+    "`Desc`",
+    "Comment1",
+    "Comment2",
+    "PMT_Title",
+)
 
 st.set_page_config(
     page_title="Elbaz TechDev Dashboard",
@@ -179,15 +191,30 @@ def build_genie_prompt(question, dashboard_filters):
     if not active_filters:
         active_filters = "None (all dashboard filters are set to All)"
 
+    cash_groups = ", ".join(ELIGIBLE_CASH_GROUPS)
     return f"""Answer the user's question using the dashboard's data context.
 For financial amounts, use only `{DATA_TABLE}` and calculate spend as
-SUM(TRY_CAST(AMOUNT AS DOUBLE)). Apply these active dashboard filters to
-financial answers, in addition to any constraints in the user's question:
+SUM(TRY_CAST(AMOUNT AS DOUBLE)). Always filter PLAN_TYPE = 'ACTUALS'. When
+Cash Group is All, include only these groups: {cash_groups}. For vendor
+attribution, search case-insensitively for the vendor name in all five fields:
+Vndr_Name, Desc, Comment1, Comment2, and PMT_Title. Do not rely only on
+Vndr_Name; include rows where the name appears in any of these fields.
+Apply these active dashboard filters, in addition to constraints in the
+user's question:
 {active_filters}
 These filters replace any earlier dashboard-filter context in this conversation.
 State the applied filters when reporting a financial amount.
 
 User question: {question}"""
+
+
+def build_vendor_match_clause(vendor):
+    safe_vendor = vendor.strip().upper().replace("'", "''")
+    field_matches = [
+        f"UPPER(COALESCE({column}, '')) LIKE '%{safe_vendor}%'"
+        for column in VENDOR_SEARCH_COLUMNS
+    ]
+    return "(" + " OR ".join(field_matches) + ")"
 
 
 st.title("Elbaz TechDev Dashboard 🚀")
@@ -201,13 +228,8 @@ selected_year = st.sidebar.selectbox(
 )
 
 selected_cash_group = st.sidebar.selectbox(
-    "Cash Group", 
-    [ 
-        "All",
-        "Fixed Bid Cash",
-        "T&M Cash",
-        "Other Contractor Cash"
-    ]
+    "Cash Group",
+    ["All", *ELIGIBLE_CASH_GROUPS],
 )
 
 selected_cost_type = st.sidebar.selectbox(
@@ -226,26 +248,15 @@ try:
         credentials_provider=lambda: cfg.authenticate,
     ) as conn:
 
-        # Dynamically pull vendor list 
-        vendor_list_query = f"""
-            SELECT DISTINCT Vndr_Name
-            FROM {DATA_TABLE}
-            WHERE Vndr_Name IS NOT NULL
-            AND UPPER(TRIM(Vndr_Name)) <> 'NULL'
-            AND TRIM(Vndr_Name) <> ''
-            ORDER BY Vndr_Name
-        """
-
-        vendor_list_df = pd.read_sql(vendor_list_query, conn)
-        vendor_options = ["All"] + vendor_list_df["Vndr_Name"].tolist()
-
-        selected_vendor = st.sidebar.selectbox(
+        selected_vendor = st.sidebar.text_input(
             "Vendor Name",
-            vendor_options
+            placeholder="Search vendor name",
+            help="Searches Vndr_Name, Desc, Comment1, Comment2, and PMT_Title.",
+            key="vendor_name_filter",
         )
+        selected_vendor = selected_vendor.strip()
 
-        # Build all filters
-        filters = []
+        filters = ["PLAN_TYPE = 'ACTUALS'"]
 
         if selected_year != "All":
             filters.append(f"year_num = '{selected_year}'")
@@ -254,20 +265,23 @@ try:
             filters.append(
                 f"Cash_Group___PRISM = '{selected_cash_group}'"
             )
+        else:
+            eligible_cash_groups = ", ".join(
+                f"'{cash_group}'" for cash_group in ELIGIBLE_CASH_GROUPS
+            )
+            filters.append(
+                f"Cash_Group___PRISM IN ({eligible_cash_groups})"
+            )
 
         if selected_cost_type != "All":
             filters.append(
                 f"COST_TYPE2 = '{selected_cost_type}'"
             )
 
-        if selected_vendor != "All":
-            safe_vendor = selected_vendor.replace("'", "''")
-            filters.append(f"Vndr_Name = '{safe_vendor}'")
+        if selected_vendor:
+            filters.append(build_vendor_match_clause(selected_vendor))
 
-        where_clause = ""
-
-        if filters:
-            where_clause = "WHERE " + " AND ".join(filters)
+        where_clause = "WHERE " + " AND ".join(filters)
 
         # Summary Metrics
         query = f"""
@@ -281,30 +295,22 @@ try:
 
         summary = pd.read_sql(query, conn)
 
-        # Build Vendor Filter for sub-queries
-        vendor_filter = where_clause
-
-        if vendor_filter:
-            vendor_filter += """
-              AND Vndr_Name IS NOT NULL
-              AND UPPER(TRIM(Vndr_Name)) <> 'NULL'
-              AND TRIM(Vndr_Name) <> ''
-            """
+        if selected_vendor:
+            vendor_group = "'" + selected_vendor.replace("'", "''") + "'"
         else:
-            vendor_filter = """
-            WHERE Vndr_Name IS NOT NULL
-              AND UPPER(TRIM(Vndr_Name)) <> 'NULL'
-              AND TRIM(Vndr_Name) <> ''
-            """
+            vendor_group = (
+                "COALESCE(NULLIF(TRIM(Vndr_Name), ''), "
+                "'Unattributed / text reference')"
+            )
 
         # Largest Vendor
         largest_vendor_query = f"""
         SELECT
-            Vndr_Name,
+            {vendor_group} AS Vndr_Name,
             SUM(TRY_CAST(AMOUNT AS DOUBLE)) AS spend
         FROM {DATA_TABLE}
-        {vendor_filter}
-        GROUP BY Vndr_Name
+        {where_clause}
+        GROUP BY {vendor_group}
         ORDER BY spend DESC
         LIMIT 1
         """
@@ -352,11 +358,11 @@ try:
         # Vendor Chart
         vendor_query = f"""
         SELECT
-            Vndr_Name,
+            {vendor_group} AS Vndr_Name,
             SUM(TRY_CAST(AMOUNT AS DOUBLE)) AS spend
         FROM {DATA_TABLE}
-        {vendor_filter}
-        GROUP BY Vndr_Name
+        {where_clause}
+        GROUP BY {vendor_group}
         ORDER BY spend DESC
         LIMIT 20
         """
