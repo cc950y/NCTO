@@ -24,7 +24,10 @@ GENIE_RESPONSE_INSTRUCTION = """RESPONSE STYLE:
 - For simple questions, use no more than 1-3 sentences.
 - Do not repeat the filters used unless the user specifically asks.
 - Do not explain the methodology or SQL unless asked.
-- Format dollar amounts in millions when appropriate, e.g. $47.6M."""
+- For vendor spend questions, respond with one sentence in this format:
+  "<Vendor> <Year> spend was $<amount>M."
+- Round spend amounts to one decimal place in millions when appropriate.
+- Do not add text before or after that sentence."""
 
 st.set_page_config(
     page_title="Elbaz TechDev Dashboard",
