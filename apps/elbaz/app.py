@@ -18,6 +18,13 @@ VENDOR_SEARCH_COLUMNS = (
     "Comment2",
     "PMT_Title",
 )
+GENIE_RESPONSE_INSTRUCTION = """RESPONSE STYLE:
+- Answer concisely.
+- Give the direct answer first.
+- For simple questions, use no more than 1-3 sentences.
+- Do not repeat the filters used unless the user specifically asks.
+- Do not explain the methodology or SQL unless asked.
+- Format dollar amounts in millions when appropriate, e.g. $47.6M."""
 
 st.set_page_config(
     page_title="Elbaz TechDev Dashboard",
@@ -203,9 +210,10 @@ Apply these active dashboard filters, in addition to constraints in the
 user's question:
 {active_filters}
 These filters replace any earlier dashboard-filter context in this conversation.
-State the applied filters when reporting a financial amount.
 
-User question: {question}"""
+User question: {question}
+
+{GENIE_RESPONSE_INSTRUCTION}"""
 
 
 def build_vendor_match_clause(vendor):
