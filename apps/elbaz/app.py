@@ -5,6 +5,8 @@ from databricks.sdk import WorkspaceClient
 import pandas as pd
 import plotly.express as px
 
+DATA_TABLE = "databricks_demo.cc950y.techdev_vendor_spend"
+
 st.set_page_config(
     page_title="Elbaz TechDev Dashboard",
     page_icon="📊",
@@ -168,6 +170,26 @@ def style_finance_chart(figure):
     return figure
 
 
+def build_genie_prompt(question, dashboard_filters):
+    active_filters = ", ".join(
+        f"{name}={value}"
+        for name, value in dashboard_filters.items()
+        if value != "All"
+    )
+    if not active_filters:
+        active_filters = "None (all dashboard filters are set to All)"
+
+    return f"""Answer the user's question using the dashboard's data context.
+For financial amounts, use only `{DATA_TABLE}` and calculate spend as
+SUM(TRY_CAST(AMOUNT AS DOUBLE)). Apply these active dashboard filters to
+financial answers, in addition to any constraints in the user's question:
+{active_filters}
+These filters replace any earlier dashboard-filter context in this conversation.
+State the applied filters when reporting a financial amount.
+
+User question: {question}"""
+
+
 st.title("Elbaz TechDev Dashboard 🚀")
 
 cfg = Config()
@@ -205,9 +227,9 @@ try:
     ) as conn:
 
         # Dynamically pull vendor list 
-        vendor_list_query = """
+        vendor_list_query = f"""
             SELECT DISTINCT Vndr_Name
-            FROM databricks_demo.cc950y.techdev_vendor_spend
+            FROM {DATA_TABLE}
             WHERE Vndr_Name IS NOT NULL
             AND UPPER(TRIM(Vndr_Name)) <> 'NULL'
             AND TRIM(Vndr_Name) <> ''
@@ -253,7 +275,7 @@ try:
             COALESCE(SUM(TRY_CAST(AMOUNT AS DOUBLE)), 0) AS total_spend,
             COUNT(DISTINCT Vndr_Name) AS vendor_count,
             COUNT(DISTINCT CFAS_Project) AS project_count
-        FROM databricks_demo.cc950y.techdev_vendor_spend
+        FROM {DATA_TABLE}
         {where_clause}
         """
 
@@ -280,7 +302,7 @@ try:
         SELECT
             Vndr_Name,
             SUM(TRY_CAST(AMOUNT AS DOUBLE)) AS spend
-        FROM databricks_demo.cc950y.techdev_vendor_spend
+        FROM {DATA_TABLE}
         {vendor_filter}
         GROUP BY Vndr_Name
         ORDER BY spend DESC
@@ -332,7 +354,7 @@ try:
         SELECT
             Vndr_Name,
             SUM(TRY_CAST(AMOUNT AS DOUBLE)) AS spend
-        FROM databricks_demo.cc950y.techdev_vendor_spend
+        FROM {DATA_TABLE}
         {vendor_filter}
         GROUP BY Vndr_Name
         ORDER BY spend DESC
@@ -346,7 +368,7 @@ try:
         SELECT
             Cash_Group___PRISM AS cash_group,
             SUM(TRY_CAST(AMOUNT AS DOUBLE)) AS spend
-        FROM databricks_demo.cc950y.techdev_vendor_spend
+        FROM {DATA_TABLE}
         {where_clause}
         GROUP BY Cash_Group___PRISM
         ORDER BY spend DESC
@@ -362,7 +384,7 @@ try:
                 'yyyyMMdd'
             ) AS month,
             SUM(TRY_CAST(AMOUNT AS DOUBLE)) AS spend
-        FROM databricks_demo.cc950y.techdev_vendor_spend
+        FROM {DATA_TABLE}
         {where_clause}
         GROUP BY month
         ORDER BY month
@@ -444,6 +466,15 @@ try:
         )
 
         if question:
+            genie_prompt = build_genie_prompt(
+                question,
+                {
+                    "Year": selected_year,
+                    "Cash Group": selected_cash_group,
+                    "Cost Type": selected_cost_type,
+                    "Vendor Name": selected_vendor,
+                },
+            )
             st.session_state[messages_key].append(
                 {"role": "user", "content": question}
             )
@@ -456,7 +487,7 @@ try:
                     if conversation_id is None:
                         result = w.genie.start_conversation(
                             space_id=space_id,
-                            content=question,
+                            content=genie_prompt,
                         ).result()
                         st.session_state[
                             "genie_conversation_id"
@@ -465,7 +496,7 @@ try:
                         result = w.genie.create_message(
                             space_id=space_id,
                             conversation_id=conversation_id,
-                            content=question,
+                            content=genie_prompt,
                         ).result()
 
                     response_text = "\n\n".join(
