@@ -231,17 +231,17 @@ def build_vendor_match_clause(vendor):
     return "(" + " OR ".join(field_matches) + ")"
 
 
-title_col1, title_col2 = st.columns(
-    [0.5, 12],
+title_col, logo_col = st.columns(
+    [12, 0.5],
     gap="small",
     vertical_alignment="center",
 )
 
-with title_col1:
-    st.image(LOGO_PATH, width=50)
-
-with title_col2:
+with title_col:
     st.title("Elbaz TechDev Dashboard")
+
+with logo_col:
+    st.image(LOGO_PATH, width=50)
 
 cfg = Config()
 st.sidebar.header("Filters")
