@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.express as px
 
 DATA_TABLE = "databricks_demo.cc950y.techdev_elbaz"
-LOGO_PATH = str(Path(__file__).with_name("att_globe.png.jpg"))
+LOGO_PATH = str(Path(__file__).with_name("att_globe.png"))
 ELIGIBLE_CASH_GROUPS = (
     "Fixed Bid Cash",
     "T&M Cash",
@@ -231,10 +231,14 @@ def build_vendor_match_clause(vendor):
     return "(" + " OR ".join(field_matches) + ")"
 
 
-title_col1, title_col2 = st.columns([0.6, 10], gap="small")
+title_col1, title_col2 = st.columns(
+    [0.5, 12],
+    gap="small",
+    vertical_alignment="center",
+)
 
 with title_col1:
-    st.image(LOGO_PATH, width=75)
+    st.image(LOGO_PATH, width=50)
 
 with title_col2:
     st.title("Elbaz TechDev Dashboard")
