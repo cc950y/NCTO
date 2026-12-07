@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.express as px
 
 DATA_TABLE = "databricks_demo.cc950y.techdev_elbaz"
+LOGO_PATH = str(Path(__file__).with_name("att_globe.png.jpg"))
 ELIGIBLE_CASH_GROUPS = (
     "Fixed Bid Cash",
     "T&M Cash",
@@ -33,7 +34,7 @@ GENIE_RESPONSE_INSTRUCTION = """RESPONSE STYLE:
 
 st.set_page_config(
     page_title="Elbaz TechDev Dashboard",
-    page_icon="📊",
+    page_icon=LOGO_PATH,
     layout="wide",
 )
 
@@ -230,10 +231,10 @@ def build_vendor_match_clause(vendor):
     return "(" + " OR ".join(field_matches) + ")"
 
 
-title_col1, title_col2 = st.columns([1, 12])
+title_col1, title_col2 = st.columns([0.6, 10], gap="small")
 
 with title_col1:
-    st.image(str(Path(__file__).with_name("att_globe.png.jpg")), width=55)
+    st.image(LOGO_PATH, width=75)
 
 with title_col2:
     st.title("Elbaz TechDev Dashboard")
