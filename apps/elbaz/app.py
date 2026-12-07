@@ -1,3 +1,4 @@
+import base64
 from pathlib import Path
 
 import streamlit as st
@@ -231,17 +232,22 @@ def build_vendor_match_clause(vendor):
     return "(" + " OR ".join(field_matches) + ")"
 
 
-title_col, logo_col = st.columns(
-    [12, 0.5],
-    gap="small",
-    vertical_alignment="center",
+logo_data = base64.b64encode(Path(LOGO_PATH).read_bytes()).decode("ascii")
+st.markdown(
+    f"""
+    <div style="display:flex; align-items:center; gap:0.5rem; width:100%; margin-bottom:0.75rem;">
+        <h1 style="margin:0; font-size:clamp(1.6rem, 2.75vw, 2.75rem); line-height:1.2; font-weight:700; letter-spacing:-0.02em; color:#1F2937;">
+            Elbaz TechDev Dashboard
+        </h1>
+        <img
+            src="data:image/png;base64,{logo_data}"
+            alt="AT&amp;T globe"
+            style="width:50px; height:50px; object-fit:contain; flex:0 0 50px;"
+        >
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
-
-with title_col:
-    st.title("Elbaz TechDev Dashboard")
-
-with logo_col:
-    st.image(LOGO_PATH, width=50)
 
 cfg = Config()
 st.sidebar.header("Filters")
