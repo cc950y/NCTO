@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import streamlit as st
 from databricks import sql
 from databricks.sdk.core import Config
@@ -228,7 +230,13 @@ def build_vendor_match_clause(vendor):
     return "(" + " OR ".join(field_matches) + ")"
 
 
-st.title("Elbaz TechDev Dashboard 🚀")
+title_col1, title_col2 = st.columns([1, 12])
+
+with title_col1:
+    st.image(Path(__file__).with_name("att_globe.png.jpg"), width=55)
+
+with title_col2:
+    st.title("Elbaz TechDev Dashboard")
 
 cfg = Config()
 st.sidebar.header("Filters")
@@ -408,8 +416,36 @@ try:
         """
 
         monthly_df = pd.read_sql(monthly_query, conn)
-    # Connection can close here
-    
+
+    monthly_df["month"] = (
+        pd.to_datetime(monthly_df["month"])
+        .dt.to_period("M")
+        .dt.to_timestamp()
+    )
+    if selected_year != "All":
+        months = pd.date_range(
+            start=f"{selected_year}-01-01",
+            periods=12,
+            freq="MS",
+        )
+    elif not monthly_df.empty:
+        months = pd.date_range(
+            start=monthly_df["month"].min(),
+            end=monthly_df["month"].max(),
+            freq="MS",
+        )
+    else:
+        months = pd.DatetimeIndex([])
+
+    if len(months):
+        monthly_df = (
+            monthly_df.set_index("month")
+            .reindex(months, fill_value=0)
+            .rename_axis("month")
+            .reset_index()
+        )
+    monthly_df["spend"] = monthly_df["spend"].fillna(0)
+
     chart_col1, chart_col2 = st.columns(2)
 
     with chart_col1:
@@ -441,8 +477,7 @@ try:
             config={"displayModeBar": False},
         )
 
-        
-
+    with st.container(border=True):
         st.subheader("Monthly Contractor Spend")
 
         monthly_chart = px.bar(
@@ -450,6 +485,15 @@ try:
             x="month",
             y="spend",
             color_discrete_sequence=["#0057B8"],
+        )
+        monthly_chart.update_xaxes(
+            type="date",
+            tickmode="array",
+            tickvals=months,
+            ticktext=months.strftime(
+                "%b" if selected_year != "All" else "%b\n%Y"
+            ),
+            tickfont=dict(size=10),
         )
         st.plotly_chart(
             style_finance_chart(monthly_chart),
