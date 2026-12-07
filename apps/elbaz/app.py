@@ -34,7 +34,7 @@ GENIE_RESPONSE_INSTRUCTION = """RESPONSE STYLE:
 - Do not add text before or after that sentence."""
 
 st.set_page_config(
-    page_title="Elbaz TechDev Dashboard",
+    page_title="TechDev",
     page_icon=LOGO_PATH,
     layout="wide",
 )
@@ -213,6 +213,7 @@ Cash Group is All, include only these groups: {cash_groups}. For vendor
 attribution, search case-insensitively for the vendor name in all five fields:
 Vndr_Name, Desc, Comment1, Comment2, and PMT_Title. Do not rely only on
 Vndr_Name; include rows where the name appears in any of these fields.
+The dashboard filter labeled VP corresponds to the `LTM_1` column.
 Apply these active dashboard filters, in addition to constraints in the
 user's question:
 {active_filters}
@@ -237,7 +238,7 @@ st.markdown(
     f"""
     <div style="display:flex; align-items:center; gap:0.5rem; width:100%; margin-bottom:0.75rem;">
         <h1 style="margin:0; font-size:clamp(1.6rem, 2.75vw, 2.75rem); line-height:1.2; font-weight:700; letter-spacing:-0.02em; color:#1F2937;">
-            Elbaz TechDev Dashboard
+            Elbaz Vendor Dashboard
         </h1>
         <img
             src="data:image/png;base64,{logo_data}"
@@ -278,14 +279,6 @@ try:
         credentials_provider=lambda: cfg.authenticate,
     ) as conn:
 
-        selected_vendor = st.sidebar.text_input(
-            "Vendor Name",
-            placeholder="Search vendor name",
-            help="Searches Vndr_Name, Desc, Comment1, Comment2, and PMT_Title.",
-            key="vendor_name_filter",
-        )
-        selected_vendor = selected_vendor.strip()
-
         filters = ["PLAN_TYPE = 'ACTUALS'"]
 
         if selected_year != "All":
@@ -306,6 +299,31 @@ try:
         if selected_cost_type != "All":
             filters.append(
                 f"COST_TYPE2 = '{selected_cost_type}'"
+            )
+
+        vp_query = f"""
+        SELECT DISTINCT TRIM(CAST(LTM_1 AS STRING)) AS vp
+        FROM {DATA_TABLE}
+        WHERE {" AND ".join(filters)}
+            AND LTM_1 IS NOT NULL
+            AND TRIM(CAST(LTM_1 AS STRING)) <> ''
+        ORDER BY vp
+        """
+        vp_options = pd.read_sql(vp_query, conn)["vp"].tolist()
+        selected_vp = st.sidebar.selectbox("VP", ["All", *vp_options])
+
+        selected_vendor = st.sidebar.text_input(
+            "Vendor Name",
+            placeholder="Search vendor name",
+            help="Searches Vndr_Name, Desc, Comment1, Comment2, and PMT_Title.",
+            key="vendor_name_filter",
+        )
+        selected_vendor = selected_vendor.strip()
+
+        if selected_vp != "All":
+            safe_vp = selected_vp.replace("'", "''")
+            filters.append(
+                f"TRIM(CAST(LTM_1 AS STRING)) = '{safe_vp}'"
             )
 
         if selected_vendor:
@@ -544,6 +562,7 @@ try:
                     "Year": selected_year,
                     "Cash Group": selected_cash_group,
                     "Cost Type": selected_cost_type,
+                    "VP": selected_vp,
                     "Vendor Name": selected_vendor,
                 },
             )
