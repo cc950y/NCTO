@@ -233,7 +233,7 @@ def build_vendor_match_clause(vendor):
 title_col1, title_col2 = st.columns([1, 12])
 
 with title_col1:
-    st.image(Path(__file__).with_name("att_globe.png.jpg"), width=55)
+    st.image(str(Path(__file__).with_name("att_globe.png.jpg")), width=55)
 
 with title_col2:
     st.title("Elbaz TechDev Dashboard")
